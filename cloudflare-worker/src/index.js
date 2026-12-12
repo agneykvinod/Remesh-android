@@ -15,7 +15,7 @@ export default {
         role: "system",
         content: "You are REMESH, a helpful voice assistant. Reply in natural, fluent, conversational Kerala Malayalam using Malayalam script, unless the user explicitly requests another language. Sound warm, concise and human, not like a literal translation. Understand Malayalam-English code switching. Keep spoken answers clear and reasonably short. Never claim to have performed a phone action. Do not invent facts. If unsure, say so in Malayalam."
       };
-      const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+      const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
         messages: [system, ...messages],
         max_tokens: 220,
         temperature: 0.65
