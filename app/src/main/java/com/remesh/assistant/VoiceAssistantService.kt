@@ -75,7 +75,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startRecognition() {
-        if (!listening || speaking || isDestroyed) return
+        if (!listening || speaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             Log.e(TAG, "No speech recognition service available")
             handler.postDelayed({ startRecognition() }, 5000)
@@ -99,7 +99,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     retryMs = 900L
                     val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (heard.isNotBlank()) processSpeech(heard)
-                    scheduleRestart(1000L)
+                    if (!speaking) scheduleRestart(1000L)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -229,7 +229,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) tts?.language = Locale("ml", "IN")
+        if (status == TextToSpeech.SUCCESS) {
+            val mlStatus = tts?.setLanguage(Locale("ml", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
+            if (mlStatus < TextToSpeech.LANG_AVAILABLE) tts?.language = Locale("en", "IN")
+        }
     }
 
     private fun stopListening() {
