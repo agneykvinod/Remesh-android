@@ -35,6 +35,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_COMMAND) {
+            val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
+            if (command.isNotBlank()) executeCommand(command)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopListening()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -253,6 +259,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         const val ACTION_START = "com.remesh.assistant.START"
+        const val ACTION_COMMAND = "com.remesh.assistant.COMMAND"
+        const val EXTRA_COMMAND = "command_text"
         const val ACTION_STOP = "com.remesh.assistant.STOP"
         private const val CHANNEL_ID = "remesh_voice"
         private const val NOTIFICATION_ID = 2002
