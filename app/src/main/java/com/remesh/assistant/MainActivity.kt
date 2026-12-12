@@ -4,246 +4,119 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.provider.ContactsContract
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
+import android.provider.Settings
+import android.net.Uri
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.Locale
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
+class MainActivity : Activity() {
     private lateinit var status: TextView
-    private lateinit var transcript: TextView
-    private var listening = false
+    private lateinit var endpoint: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 36, 28, 36)
+            setPadding(28, 32, 28, 32)
             setBackgroundColor(0xFF07111F.toInt())
         }
         root.addView(TextView(this).apply {
-            text = "R E M E S H"
-            textSize = 30f
+            text = "R E M E S H  3.0"
+            textSize = 28f
             gravity = Gravity.CENTER
             setTextColor(0xFF65D9FF.toInt())
         })
-        status = TextView(this).apply {
-            text = "Your phone assistant is ready."
-            textSize = 16f
+        root.addView(TextView(this).apply {
+            text = "നിങ്ങളുടെ മലയാളം AI സഹായി"
+            textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 28, 0, 18)
-        }
-        transcript = TextView(this).apply {
-            text = "Tap Start voice mode, then say: Hey Remesh, open Spotify."
-            textSize = 14f
+            setPadding(0, 12, 0, 18)
+        })
+        status = TextView(this).apply {
+            text = "AI സേവനം സജ്ജമാക്കി Hands-free ആരംഭിക്കുക."
+            textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(0xFFB8C7D9.toInt())
-            setPadding(0, 12, 0, 24)
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 8, 0, 16)
         }
         root.addView(status)
-        root.addView(transcript)
+        root.addView(TextView(this).apply {
+            text = "Free AI endpoint (Cloudflare Worker URL)"
+            textSize = 13f
+            setTextColor(0xFF9FB2C8.toInt())
+        })
+        endpoint = EditText(this).apply {
+            hint = "https://your-remesh-worker.workers.dev"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF718096.toInt())
+            setPadding(14, 12, 14, 12)
+            setText(getSharedPreferences("remesh_settings", MODE_PRIVATE).getString("ai_endpoint", ""))
+        }
+        root.addView(endpoint)
         root.addView(Button(this).apply {
-            text = "START VOICE MODE"
-            setOnClickListener { startVoiceMode() }
+            text = "SAVE AI CONNECTION"
+            setOnClickListener {
+                val value = endpoint.text.toString().trim()
+                if (!value.startsWith("https://")) status.text = "ദയവായി സാധുവായ HTTPS Worker URL നൽകുക."
+                else {
+                    getSharedPreferences("remesh_settings", MODE_PRIVATE).edit().putString("ai_endpoint", value).apply()
+                    status.text = "AI URL സേവ് ചെയ്തു."
+                }
+            }
         })
         root.addView(Button(this).apply {
-            text = "STOP LISTENING"
-            setOnClickListener { stopVoiceMode(); status.text = "Voice mode stopped." }
+            text = "START REMESH — BACKGROUND"
+            textSize = 16f
+            setOnClickListener { requestMicThenStart() }
         })
         root.addView(Button(this).apply {
-            text = "OPEN SPOTIFY"
-            setOnClickListener { openSpotify() }
+            text = "STOP REMESH"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, VoiceAssistantService::class.java))
+                status.text = "REMESH നിർത്തി."
+            }
         })
         root.addView(Button(this).apply {
-            text = "OPEN GOOGLE PLAY"
-            setOnClickListener { openPlayStore() }
+            text = "BATTERY / APP SETTINGS"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Wake phrase: “Remesh ettoy”. REMESH തുടർച്ചയായി കേൾക്കാൻ notification active ആയി വെക്കുക. Malayalam speech recognition, voice availability, background operation എന്നിവ നിങ്ങളുടെ ഫോണിൽ പരിശോധിക്കണം."
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF9FB2C8.toInt())
+            setPadding(0, 18, 0, 0)
         })
         setContentView(root)
     }
 
-    private fun startVoiceMode() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text = "Speech recognition is unavailable on this device."
-            return
-        }
-        listening = true
-        listenOnce()
+    private fun requestMicThenStart() {
+        val required = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) required += Manifest.permission.POST_NOTIFICATIONS
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 90) else startAssistant()
     }
 
-    private fun listenOnce() {
-        if (!listening || isFinishing) return
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { status.text = "Listening… say Hey Remesh." }
-            override fun onBeginningOfSpeech() { status.text = "Hearing you…" }
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { status.text = "Processing your command…" }
-            override fun onError(error: Int) { scheduleNextListen() }
-            override fun onResults(results: Bundle?) {
-                val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull().orEmpty()
-                transcript.text = phrase
-                if (phrase.contains("remesh", ignoreCase = true)) {
-                    val command = phrase.replace(Regex("(?i).*?hey\\s+remesh"), "")
-                        .replace(Regex("(?i)^remesh"), "").trim()
-                    if (command.isBlank()) say("I'm listening. What should I do?")
-                    else handleCommand(command)
-                }
-                scheduleNextListen()
-            }
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-        }
-        try { recognizer?.startListening(intent) }
-        catch (_: Exception) { status.text = "Unable to start voice recognition." }
-    }
-
-    private fun scheduleNextListen() {
-        if (listening) status.postDelayed({ listenOnce() }, 900)
-    }
-
-    private fun handleCommand(raw: String) {
-        val command = raw.lowercase(Locale.ROOT).trim()
-        when {
-            command.contains("spotify") -> openSpotify()
-            command.contains("google play") || command.contains("play store") -> openPlayStore()
-            command.startsWith("call ") -> dialContact(raw.substringAfter(" ", "").trim())
-            command.startsWith("open ") -> openApp(command.removePrefix("open ").trim())
-            else -> say("Try open Spotify, open Google Play, open YouTube, open Chrome, or call followed by a contact name.")
-        }
-    }
-
-    private fun openSpotify() {
-        val launch = packageManager.getLaunchIntentForPackage("com.spotify.music")
-        if (launch != null) {
-            startActivity(launch)
-            say("Opening Spotify.")
-        } else {
-            say("Spotify is not installed. Opening its Play Store listing.")
-            openStoreListing("com.spotify.music")
-        }
-    }
-
-    private fun openPlayStore() {
-        val launch = packageManager.getLaunchIntentForPackage("com.android.vending")
-        if (launch != null) startActivity(launch)
-        else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store")))
-        say("Opening Google Play.")
-    }
-
-    private fun openStoreListing(packageName: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")))
-        } catch (_: Exception) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")))
-        }
-    }
-
-    private fun openApp(name: String) {
-        val packageName = when {
-            name.contains("youtube") -> "com.google.android.youtube"
-            name.contains("chrome") -> "com.android.chrome"
-            name.contains("settings") -> "com.android.settings"
-            name.contains("spotify") -> "com.spotify.music"
-            name.contains("play") -> "com.android.vending"
-            else -> null
-        }
-        val launch = packageName?.let { packageManager.getLaunchIntentForPackage(it) }
-        if (launch != null) {
-            startActivity(launch)
-            say("Opening $name.")
-        } else if (name.contains("spotify")) {
-            openSpotify()
-        } else {
-            say("I couldn't open $name. It may not be installed or supported yet.")
-        }
-    }
-
-    private fun dialContact(name: String) {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-            say("Please grant contacts permission, then repeat your command.")
-            return
-        }
-        val lookupUri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(name))
-        var contactId: String? = null
-        contentResolver.query(lookupUri, arrayOf(ContactsContract.Contacts._ID), null, null, null)?.use {
-            if (it.moveToFirst()) contactId = it.getString(0)
-        }
-        if (contactId == null) { say("I couldn't find $name in your contacts."); return }
-
-        var phone: String? = null
-        contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
-            arrayOf(contactId), null
-        )?.use { if (it.moveToFirst()) phone = it.getString(0) }
-
-        if (phone.isNullOrBlank()) { say("No phone number is saved for $name."); return }
-        say("Opening the dialler for $name. Review and tap call to confirm.")
-        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-    }
-
-    private fun say(message: String) {
-        status.text = message
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "remesh-response")
-    }
-
-    override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault()
-    }
-
-    private fun stopVoiceMode() {
-        listening = false
-        recognizer?.cancel()
-        recognizer?.destroy()
-        recognizer = null
+    private fun startAssistant() {
+        val intent = Intent(this, VoiceAssistantService::class.java).setAction(VoiceAssistantService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        status.text = "REMESH പശ്ചാത്തലത്തിൽ പ്രവർത്തിക്കുന്നു. “Remesh ettoy” എന്ന് വിളിക്കൂ."
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            when (requestCode) {
-                REQUEST_AUDIO -> startVoiceMode()
-                REQUEST_CONTACTS -> say("Contacts permission granted. Repeat your call command.")
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        stopVoiceMode()
-        tts?.shutdown()
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val REQUEST_AUDIO = 10
-        private const val REQUEST_CONTACTS = 11
+        if (requestCode == 90 && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) startAssistant()
+        else status.text = "Microphone, notification അനുമതികൾ അനുവദിക്കണം."
     }
 }
