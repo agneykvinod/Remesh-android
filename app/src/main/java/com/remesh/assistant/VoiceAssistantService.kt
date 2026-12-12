@@ -100,9 +100,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         try {
             recognizer?.destroy()
-            recognizer = if (Build.VERSION.SDK_INT >= 31)
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            else SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
