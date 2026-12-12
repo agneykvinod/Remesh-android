@@ -1,4 +1,5 @@
 package com.remesh.assistant
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,8 +15,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.Normalizer
 import java.util.Locale
 
@@ -25,33 +30,41 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var listening = false
     private var speaking = false
-    private var retryMs = 900L
     private var awaitingCommandUntil = 0L
+    private val history = mutableListOf<JSONObject>()
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        tts = TextToSpeech(this, this)
+        tts = TextToSpeech(this, this).also { engine ->
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { handler.post { speaking = false; startRecognition() } }
+                @Deprecated("Deprecated by Android")
+                override fun onError(id: String?) { handler.post { speaking = false; startRecognition() } }
+            })
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_COMMAND) {
-            val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
-            if (command.isNotBlank()) executeCommand(command)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (intent?.action == ACTION_STOP) {
-            stopListening()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopListening()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_COMMAND -> {
+                val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
+                if (command.isNotBlank()) handleCommand(command)
+                return START_NOT_STICKY
+            }
         }
         if (!listening) {
-            val notification = buildNotification()
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(NOTIFICATION_ID, notification)
+            if (Build.VERSION.SDK_INT >= 29) startForeground(
+                NOTIFICATION_ID, buildNotification(),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            ) else startForeground(NOTIFICATION_ID, buildNotification())
             listening = true
             startRecognition()
         }
@@ -60,9 +73,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "REMESH hands-free assistant", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Persistent notification while REMESH uses the microphone"
-            channel.setShowBadge(false)
+            val channel = NotificationChannel(CHANNEL_ID, "REMESH background voice", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Visible notification while REMESH listens for its wake phrase"
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -74,83 +86,80 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("REMESH is listening")
-            .setContentText("Say “Remesh ettoy” to give a voice command")
+            .setContentTitle("REMESH is active")
+            .setContentText("Listening for “Remesh ettoy” — tap to open settings")
             .setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop).build()
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stop).build()
     }
 
     private fun startRecognition() {
         if (!listening || speaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Log.e(TAG, "No speech recognition service available")
             handler.postDelayed({ startRecognition() }, 5000)
             return
         }
         try {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = if (Build.VERSION.SDK_INT >= 31)
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else SpeechRecognizer.createSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { retryMs = 900L }
+                override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    Log.w(TAG, "Speech recognition error: $error")
-                    scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800L else retryMs)
-                    retryMs = (retryMs * 1.5).toLong().coerceAtMost(8000L)
-                }
+                override fun onError(error: Int) { scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800L else 700L) }
                 override fun onResults(results: Bundle?) {
-                    retryMs = 900L
                     val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (heard.isNotBlank()) processSpeech(heard)
-                    if (!speaking) scheduleRestart(1000L)
+                    if (!speaking) scheduleRestart(350L)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
-            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ml-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ml-IN")
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 if (Build.VERSION.SDK_INT >= 34) {
                     putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
-                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, arrayListOf("en-IN", "ml-IN"))
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, arrayListOf("ml-IN", "en-IN"))
                 }
             }
-            recognizer?.startListening(speechIntent)
+            recognizer?.startListening(request)
         } catch (e: Exception) {
-            Log.e(TAG, "Could not start recognition", e)
-            scheduleRestart(2500L)
+            Log.e(TAG, "Recognition start failed", e)
+            scheduleRestart(1800L)
         }
     }
 
     private fun scheduleRestart(delay: Long) {
         if (!listening) return
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ startRecognition() }, delay)
+        handler.removeCallbacks(restartRecognition)
+        handler.postDelayed(restartRecognition, delay)
     }
+    private val restartRecognition = Runnable { startRecognition() }
 
     private fun processSpeech(raw: String) {
+        Log.i(TAG, "Speech: $raw")
         val text = normalize(raw)
-        Log.i(TAG, "Recognized: $raw")
-        val wake = listOf("remesh ettoy", "remesh ettai", "remesh etto", "hey remesh", "hi remesh", "remesh")
-            .firstOrNull { text.contains(it) }
-        val command = if (wake != null) text.substringAfter(wake).trim() else ""
-        if (wake != null) {
-            if (command.isBlank()) {
-                awaitingCommandUntil = System.currentTimeMillis() + COMMAND_WINDOW_MS
-                speak("Yes, I'm listening. പറയൂ.")
-            } else {
-                awaitingCommandUntil = 0L
-                executeCommand(command)
-            }
+        val wakeFound = listOf("remesh ettoy", "remesh ettai", "remesh etto", "hey remesh", "hi remesh",
+            "റെമേഷ് എട്ടോയ്", "റെമേഷ് എട്ടായി", "റെമേഷ്").any { text.contains(normalize(it)) }
+        if (wakeFound) {
+            val wakeTokens = listOf("remesh ettoy", "remesh ettai", "remesh etto", "hey remesh", "hi remesh", "remesh",
+                "റെമേഷ് എട്ടോയ്", "റെമേഷ് എട്ടായി", "റെമേഷ്")
+            var command = text
+            wakeTokens.forEach { token -> command = command.replace(normalize(token), "").trim() }
+            awaitingCommandUntil = System.currentTimeMillis() + COMMAND_WINDOW_MS
+            if (command.isBlank()) speak("അതെ, ഞാൻ കേൾക്കുന്നുണ്ട്. പറയൂ.")
+            else handleCommand(command)
         } else if (System.currentTimeMillis() < awaitingCommandUntil) {
             awaitingCommandUntil = 0L
-            executeCommand(text)
+            handleCommand(raw)
         }
     }
 
@@ -160,84 +169,89 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
 
-    private fun executeCommand(command: String) {
-        val c = command.lowercase(Locale.ROOT)
-        when {
-            c.contains("stop listening") || c.contains("stop remesh") -> {
-                speak("REMESH is stopping.")
-                handler.postDelayed({ stopSelf() }, 1200L)
-            }
-            c.contains("play store") || c.contains("google play") -> launchPackage("com.android.vending", "Google Play")
-            c.contains("spotify") -> launchPackage("com.spotify.music", "Spotify")
-            c.contains("youtube") -> launchPackage("com.google.android.youtube", "YouTube")
-            c.contains("chrome") || c.contains("browser") -> launchPackage("com.android.chrome", "Chrome")
-            c.contains("settings") -> launchPackage("com.android.settings", "Settings")
-            c.startsWith("open ") || c.startsWith("launch ") || c.startsWith("start ") || c.contains("തുറക്ക") -> {
-                val name = c.removePrefix("open ").removePrefix("launch ").removePrefix("start ")
-                    .replace("തുറക്കൂ", "").replace("തുറക്ക", "").trim()
-                launchByLabel(name)
-            }
-            c.contains("time") -> speak("The time is " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()))
-            else -> speak("I heard you. Try open followed by an installed app name.")
+    private fun handleCommand(command: String) {
+        val c = normalize(command)
+        if (c.contains("stop remesh") || c.contains("നിർത്തുക")) {
+            speak("ശരി, REMESH ഇപ്പോൾ നിർത്തുന്നു.")
+            handler.postDelayed({ stopSelf() }, 1800L)
+            return
         }
+        when {
+            c.contains("spotify") -> { launchPackage("com.spotify.music", "Spotify"); return }
+            c.contains("youtube") -> { launchPackage("com.google.android.youtube", "YouTube"); return }
+            c.contains("play store") || c.contains("google play") -> { launchPackage("com.android.vending", "Google Play"); return }
+            c.contains("chrome") || c.contains("browser") -> { launchPackage("com.android.chrome", "Chrome"); return }
+            c.contains("settings") -> { launchPackage("com.android.settings", "Settings"); return }
+        }
+        askFreeAI(command)
+    }
+
+    private fun askFreeAI(userText: String) {
+        val endpoint = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ENDPOINT, "").orEmpty().trim()
+        if (!endpoint.startsWith("https://")) {
+            speak("REMESH-ന്റെ സൗജന്യ AI കണക്ഷൻ ഇതുവരെ സജ്ജമാക്കിയിട്ടില്ല. ആപ്പിലെ ക്രമീകരണത്തിൽ AI വിലാസം ചേർക്കണം.")
+            return
+        }
+        speaking = true
+        recognizer?.cancel()
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val messages = org.json.JSONArray()
+                synchronized(history) { history.forEach { messages.put(it) } }
+                messages.put(JSONObject().put("role", "user").put("content", userText))
+                val body = JSONObject().put("messages", messages).put("language", "Malayalam").toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream.bufferedReader().use { it.readText() }
+                if (connection.responseCode !in 200..299) throw IllegalStateException("AI service error")
+                val json = JSONObject(responseText)
+                val reply = json.optString("reply", "ക്ഷമിക്കണം, മറുപടി ലഭിച്ചില്ല.")
+                synchronized(history) {
+                    history.add(JSONObject().put("role", "user").put("content", userText))
+                    history.add(JSONObject().put("role", "assistant").put("content", reply))
+                    while (history.size > 12) history.removeAt(0)
+                }
+                handler.post { speak(reply) }
+            } catch (e: Exception) {
+                Log.e(TAG, "AI request failed", e)
+                handler.post { speak("ഇപ്പോൾ AI സേവനവുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല. ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിക്കൂ.") }
+            } finally { connection?.disconnect() }
+        }.start()
     }
 
     private fun launchPackage(packageName: String, label: String) {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-        if (launch == null) { speak("$label is not installed on this phone."); return }
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(launch); speak("Opening $label.") }
-        catch (e: Exception) {
-            Log.w(TAG, "Background launch blocked for $label", e)
-            speak("$label is ready. Android may require you to unlock the phone or tap its notification.")
-            showLaunchNotification(label, launch)
-        }
-    }
-
-    private fun launchByLabel(name: String) {
-        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val match = apps.firstOrNull { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) == name }
-            ?: apps.firstOrNull {
-                val label = it.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
-                label.contains(name) || name.contains(label)
-            }
-        if (match == null) {
-            val aliases = mapOf("play store" to "com.android.vending", "google play" to "com.android.vending",
-                "phone" to "com.android.dialer", "camera" to "com.oplus.camera")
-            val pkg = aliases[name]
-            if (pkg != null) launchPackage(pkg, name) else speak("I couldn't find an installed app named $name.")
-            return
-        }
-        val intent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
-        if (intent == null) { speak("I couldn't launch $name."); return }
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) { speak("$label ഈ ഫോണിൽ ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല."); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(intent); speak("Opening " + match.loadLabel(packageManager).toString() + ".") }
-        catch (e: Exception) {
-            Log.w(TAG, "Background app launch blocked", e)
-            showLaunchNotification(match.loadLabel(packageManager).toString(), intent)
-        }
-    }
-
-    private fun showLaunchNotification(label: String, launchIntent: Intent) {
-        val pending = PendingIntent.getActivity(this, label.hashCode(), launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Open $label")
-            .setContentText("Tap to open this app").setContentIntent(pending).setAutoCancel(true).build()
-        getSystemService(NotificationManager::class.java).notify(label.hashCode(), notification)
+        try { startActivity(intent); speak("$label തുറക്കുന്നു.") }
+        catch (_: Exception) { speak("$label തുറക്കാൻ ഫോണിന്റെ അനുമതി ആവശ്യമാണ്.") }
     }
 
     private fun speak(message: String) {
         speaking = true
         recognizer?.cancel()
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "remesh-response")
-        handler.postDelayed({ speaking = false; startRecognition() }, 1800L)
+        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, Bundle(), "remesh-${System.currentTimeMillis()}")
+        if (result == TextToSpeech.ERROR) {
+            speaking = false
+            scheduleRestart(500L)
+        }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val mlStatus = tts?.setLanguage(Locale("ml", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
-            if (mlStatus < TextToSpeech.LANG_AVAILABLE) tts?.language = Locale("en", "IN")
+            val result = tts?.setLanguage(Locale("ml", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
+            if (result < TextToSpeech.LANG_AVAILABLE) {
+                Log.w(TAG, "Malayalam voice unavailable in installed TTS engine")
+                speak("മലയാളം ശബ്ദം ലഭ്യമല്ല. ഫോണിലെ Text to speech ക്രമീകരണത്തിൽ Malayalam voice ഇൻസ്റ്റാൾ ചെയ്യുക.")
+            }
         }
     }
 
@@ -248,6 +262,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
+        speaking = false
     }
 
     override fun onDestroy() {
@@ -262,9 +277,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_COMMAND = "com.remesh.assistant.COMMAND"
         const val EXTRA_COMMAND = "command_text"
         const val ACTION_STOP = "com.remesh.assistant.STOP"
+        private const val PREFS = "remesh_settings"
+        private const val KEY_ENDPOINT = "ai_endpoint"
         private const val CHANNEL_ID = "remesh_voice"
         private const val NOTIFICATION_ID = 2002
-        private const val COMMAND_WINDOW_MS = 9000L
+        private const val COMMAND_WINDOW_MS = 12000L
         private const val TAG = "REMESH"
     }
 }
