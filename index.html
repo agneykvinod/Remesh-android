@@ -1,32 +1,93 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050505">
-<title>MONO / EYE SCAN</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08090d">
+<title>NOIR // EYES</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#030303;color:#eee;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-body{min-height:100svh;display:grid;place-items:center;overflow:hidden}.stage{position:relative;width:min(100vw,1200px);height:min(100svh,760px);min-height:360px;overflow:hidden;isolation:isolate;background:#050505}
-.photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 48%;filter:grayscale(1) contrast(1.18) brightness(.78);transform:scale(1.08);animation:camera 18s ease-in-out infinite alternate}
-.shade{position:absolute;inset:0;background:linear-gradient(90deg,#000b,transparent 24%,transparent 76%,#000b),linear-gradient(0deg,#000b,transparent 24%,transparent 78%,#0007)}
-.code-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}.code{position:absolute;top:-35%;color:#ffffffa8;font-size:clamp(9px,1.1vw,13px);line-height:1.8;white-space:pre;text-shadow:0 0 8px #fff4;animation:fall var(--speed) linear infinite;opacity:var(--opacity)}
-.scan{position:absolute;left:0;right:0;height:2px;top:-5%;background:#fffd;box-shadow:0 0 14px 3px #fff6;animation:scan 5.5s linear infinite}
-.grain{position:absolute;inset:0;opacity:.12;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,#ffffff24 4px);mix-blend-mode:overlay}
-.frame{position:absolute;inset:8%;border:1px solid #ffffff42}.frame:before,.frame:after{content:"";position:absolute;width:34px;height:34px;border-color:white;opacity:.8}
-.frame:before{top:-1px;left:-1px;border-top:2px solid;border-left:2px solid}.frame:after{bottom:-1px;right:-1px;border-bottom:2px solid;border-right:2px solid}
-.label{position:absolute;left:5%;top:5%;font-size:10px;letter-spacing:.22em;color:#ddd}.readout{position:absolute;right:5%;top:5%;text-align:right;font-size:10px;line-height:1.8;letter-spacing:.12em;color:#ccc}
-.bottom{position:absolute;left:5%;right:5%;bottom:5%;display:flex;justify-content:space-between;gap:12px;align-items:end;font-size:10px;letter-spacing:.15em;color:#ddd}
-.bar{width:110px;height:2px;background:#ffffff40;margin-top:8px;overflow:hidden}.bar span{display:block;height:100%;width:40%;background:white;animation:progress 3s ease-in-out infinite alternate}
-.crosshair{position:absolute;left:50%;top:50%;width:38px;height:38px;transform:translate(-50%,-50%);border:1px solid #fff6;border-radius:50%;opacity:.4}
-.crosshair:before,.crosshair:after{content:"";position:absolute;background:white;opacity:.7}.crosshair:before{width:52px;height:1px;left:-8px;top:18px}.crosshair:after{height:52px;width:1px;top:-8px;left:18px}
-@keyframes scan{to{top:105%}}@keyframes fall{to{transform:translateY(180%)}}@keyframes camera{from{transform:scale(1.08) translateX(-.5%)}to{transform:scale(1.2) translateX(.5%)}}@keyframes progress{from{width:18%}to{width:96%}}
-@media(max-width:600px){.stage{height:100svh;min-height:0}.photo{object-position:center center}.frame{inset:6%}.readout,.bottom{font-size:8px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:30s!important}}
-</style></head>
-<body><main class="stage" aria-label="Monochrome eye scan animation">
-<img class="photo" src="assets/eyes.jpg" alt="Close-up eye photograph"><div class="shade"></div><div class="code-layer" id="code"></div><div class="scan"></div><div class="grain"></div><div class="frame"></div><div class="crosshair"></div>
-<div class="label">MONO / EYE SCAN</div><div class="readout">BIOMETRIC VISUAL<br>MODE: MONOCHROME<br>STATUS: ANALYSING</div>
-<div class="bottom"><div>VISUAL FEED // 001<div class="bar"><span></span></div></div><div style="text-align:right">SIGNAL LOCKED<br>SYS::ACTIVE</div></div></main>
+:root{color-scheme:dark;--bg:#08090d;--panel:#11131a;--line:#292d38;--muted:#9298a6;--white:#f2f3f6}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#171a24 0,#08090d 55%);color:var(--white);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{width:min(100% - 28px,980px);margin:auto;padding:28px 0 40px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.brand{font:700 13px/1 monospace;letter-spacing:.22em}.status{font:10px monospace;color:#aeb4c1;letter-spacing:.12em}.status:before{content:"";display:inline-block;width:6px;height:6px;background:#dce0e8;border-radius:50%;margin:0 8px 1px 0;box-shadow:0 0 10px #fff}
+h1{font-size:clamp(30px,7vw,56px);line-height:.98;letter-spacing:-.055em;margin:0 0 10px;font-weight:650}.sub{color:var(--muted);max-width:540px;margin:0 0 22px}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:18px;align-items:start}
+.preview{background:#020306;border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 20px 70px #0008}.screen{width:100%;max-width:440px;margin:auto;aspect-ratio:9/16;background:#050608;border-radius:10px;overflow:hidden;position:relative}.screen canvas{display:block;width:100%;height:100%;object-fit:contain}.hint{color:#727988;text-align:center;font:10px monospace;letter-spacing:.1em;padding:10px 0 2px}
+.panel{background:linear-gradient(160deg,#151821,#0d0f15);border:1px solid var(--line);border-radius:18px;padding:18px}.eyebrow{font:10px monospace;letter-spacing:.17em;color:#a4aab7;margin-bottom:14px}.upload{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed #555c6b;border-radius:12px;padding:17px 12px;min-height:92px;color:#dce0e8;cursor:pointer;background:#ffffff05}.upload input{display:none}.upload small{display:block;color:var(--muted);margin-top:4px}.field{margin-top:17px}.field label{display:flex;justify-content:space-between;color:#c8ccd5;font-size:12px;margin-bottom:8px}.field input[type=range]{width:100%;accent-color:#e5e8ef}.actions{display:grid;gap:9px;margin-top:20px}.btn{border:1px solid #3a404d;border-radius:10px;background:#1b1e27;color:#f5f6f8;padding:13px 15px;font-weight:650;cursor:pointer}.btn.primary{background:#eceef2;color:#101116;border-color:#eceef2}.btn:disabled{opacity:.4;cursor:not-allowed}.note{font-size:11px;color:#858c9a;margin:14px 0 0}.footer{color:#626978;font:10px monospace;text-align:center;margin-top:24px;letter-spacing:.12em}
+@media(max-width:700px){main{padding-top:20px}.layout{grid-template-columns:1fr}.preview{max-width:520px;margin:auto;width:100%}.panel{order:2}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div class="brand">NOIR / VISUAL LAB</div><div class="status">LOCAL RENDER ENGINE</div></div>
+  <h1>Eyes tell<br>the story.</h1>
+  <p class="sub">A monochrome close-up film treatment with a slow cinematic push-in, subtle scan lines and drifting code. Add your own eye photograph and render it into a video.</p>
+  <section class="layout">
+    <div class="preview">
+      <div class="screen"><canvas id="stage" width="720" height="1280"></canvas></div>
+      <div class="hint" id="previewHint">AWAITING IMAGE // 9:16 OUTPUT</div>
+    </div>
+    <aside class="panel">
+      <div class="eyebrow">01 / SOURCE IMAGE</div>
+      <label class="upload" for="photo"><span>＋ Choose your eye photograph<small>Best with a close-up, landscape or portrait image</small></span><input id="photo" type="file" accept="image/*"></label>
+      <div class="eyebrow" style="margin-top:23px">02 / FILM SETTINGS</div>
+      <div class="field"><label for="zoom">Cinematic zoom <output id="zoomOut">1.18×</output></label><input id="zoom" type="range" min="1" max="1.55" step=".01" value="1.18"></div>
+      <div class="field"><label for="code">Code overlay <output id="codeOut">70%</output></label><input id="code" type="range" min="0" max="100" step="1" value="70"></div>
+      <div class="field"><label for="grain">Film grain <output id="grainOut">22%</output></label><input id="grain" type="range" min="0" max="60" step="1" value="22"></div>
+      <div class="actions"><button class="btn primary" id="record" disabled>● Render video</button><button class="btn" id="reset" type="button">Reset framing</button></div>
+      <p class="note" id="message">Choose the original eye photo to begin. Video rendering happens in your browser; your image is not uploaded by this page.</p>
+    </aside>
+  </section>
+  <div class="footer">BLACK / WHITE · CLOSE ANGLE · DIGITAL ATMOSPHERE</div>
+</main>
 <script>
-const layer=document.getElementById('code'),snippets=['0101 1100 0011','const vision = scan(eye);','if (signal) { track(); }','0xA4 0x09 0xFF','while (active) { observe(); }','> SYSTEM.MONO_INIT','01001000 01000101','render(frame);','return biometric_data;'];
-for(let i=0;i<22;i++){const el=document.createElement('div');el.className='code';el.style.left=(2+Math.random()*96)+'%';el.style.setProperty('--speed',(8+Math.random()*13)+'s');el.style.setProperty('--opacity',(.12+Math.random()*.34).toFixed(2));el.style.animationDelay=(-Math.random()*18)+'s';el.textContent=Array.from({length:7},()=>snippets[Math.floor(Math.random()*snippets.length)]).join('\n');layer.appendChild(el)}
-</script></body></html>
+(() => {
+ const canvas=document.getElementById('stage'),ctx=canvas.getContext('2d');
+ const photo=document.getElementById('photo'),record=document.getElementById('record'),message=document.getElementById('message');
+ const zoom=document.getElementById('zoom'),code=document.getElementById('code'),grain=document.getElementById('grain');
+ const outputs=[['zoom','zoomOut',v=>Number(v).toFixed(2)+'×'],['code','codeOut',v=>v+'%'],['grain','grainOut',v=>v+'%']];
+ let img=null,started=performance.now(),raf=0,recorder=null,chunks=[],recording=false;
+ const snippets=['01001001 01010011','const vision = true;','while (dreaming) { observe(); }','> scanning iris pattern...','0xEYE // monochrome','if (memory) return light;','0101 / 1100 / 0011','render(frame, emotion);','system.observe(you);','// the eyes never lie','<signal strength="98%">','await decode(expression);'];
+ const codeLines=Array.from({length:24},(_,i)=>({x:(i*73%690)+12,y:(i*137%1180)+30,snippets[i%snippets.length],speed:.12+(i%5)*.035}));
+ function cover(i,w,h,z=1){const scale=Math.max(w/i.width,h/i.height)*z;return {w:i.width*scale,h:i.height*scale,x:(w-i.width*scale)/2,y:(h-i.height*scale)/2};}
+ function draw(t){
+   ctx.fillStyle='#050609';ctx.fillRect(0,0,720,1280);
+   if(img){
+     const p=(t-started)/1000,base=cover(img,720,1280,1);
+     const z=Number(zoom.value),pulse=1+(z-1)*(0.5+0.5*Math.sin(p*.23));
+     const w=base.w*pulse,h=base.h*pulse;
+     const drift=Math.sin(p*.16)*8;
+     ctx.save();ctx.filter='grayscale(1) contrast(1.2) brightness(.82)';
+     ctx.drawImage(img,(720-w)/2+drift,(1280-h)/2,w,h);ctx.restore();
+     const vignette=ctx.createRadialGradient(360,590,150,360,640,780);vignette.addColorStop(0,'#0000');vignette.addColorStop(1,'#020307cc');ctx.fillStyle=vignette;ctx.fillRect(0,0,720,1280);
+     const alpha=Number(code.value)/100;
+     ctx.save();ctx.globalAlpha=alpha;ctx.font='13px monospace';ctx.fillStyle='#f4f5f7';ctx.shadowColor='#fff';ctx.shadowBlur=5;
+     codeLines.forEach((line,i)=>{let y=(line.y-p*line.speed*38)%1360;if(y<0)y+=1360;ctx.fillText(line.s, line.x,y);});
+     ctx.restore();
+     ctx.save();ctx.globalAlpha=.16;ctx.fillStyle='#fff';for(let y=0;y<1280;y+=5)ctx.fillRect(0,y,720,1);ctx.restore();
+     ctx.save();ctx.strokeStyle='#fff';ctx.globalAlpha=.45;ctx.lineWidth=1;let sy=(p*115)%1280;ctx.fillStyle='#fff';ctx.globalAlpha=.09;ctx.fillRect(0,sy,720,2);ctx.restore();
+     const g=Number(grain.value)/100; if(g>0){ctx.save();ctx.globalAlpha=g*.16;for(let n=0;n<180;n++){const x=(n*127.1+Math.sin(p*2+n)*20)%720,y=(n*311.7+p*90)%1280;ctx.fillStyle=n%2?'#fff':'#000';ctx.fillRect(x,y,2,2);}ctx.restore();}
+     ctx.save();ctx.fillStyle='#fff';ctx.globalAlpha=.78;ctx.font='12px monospace';ctx.fillText('NOIR // EYE STUDY',34,48);ctx.globalAlpha=.45;ctx.fillText('FRAME  '+String(Math.floor(p*24)).padStart(5,'0'),34,1235);ctx.textAlign='right';ctx.fillText('REC ●',686,48);ctx.restore();
+   } else {
+     ctx.strokeStyle='#282d37';ctx.setLineDash([5,9]);ctx.strokeRect(35,35,650,1210);ctx.setLineDash([]);ctx.fillStyle='#858b98';ctx.textAlign='center';ctx.font='15px monospace';ctx.fillText('LOAD IMAGE TO INITIALIZE',360,620);ctx.font='11px monospace';ctx.fillText('YOUR PHOTO  /  YOUR STORY',360,650);ctx.textAlign='left';
+   }
+   raf=requestAnimationFrame(draw);
+ }
+ function start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+ outputs.forEach(([id,out,fmt])=>{const el=document.getElementById(id),o=document.getElementById(out);el.addEventListener('input',()=>o.textContent=fmt(el.value));});
+ photo.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(!f.type.startsWith('image/'))return;const url=URL.createObjectURL(f),next=new Image();next.onload=()=>{if(img&&img._url)URL.revokeObjectURL(img._url);img=next;img._url=url;started=performance.now();record.disabled=false;document.getElementById('previewHint').textContent='IMAGE LOADED // LIVE PREVIEW';message.textContent='Ready. Tap Render video; keep this page open until recording finishes.';};next.onerror=()=>{URL.revokeObjectURL(url);message.textContent='Could not read that image. Please choose another photo.'};next.src=url;});
+ document.getElementById('reset').addEventListener('click',()=>{zoom.value='1.18';code.value='70';grain.value='22';outputs.forEach(([id,out,fmt])=>document.getElementById(out).textContent=fmt(document.getElementById(id).value));started=performance.now();});
+ record.addEventListener('click',()=>{
+   if(!img)return;
+   if(recording){recorder.stop();return;}
+   if(!canvas.captureStream||!window.MediaRecorder){message.textContent='Video recording is not supported by this browser. Try the latest Chrome.';return;}
+   const stream=canvas.captureStream(30),mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+   try{recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});}catch(e){message.textContent='Could not start video recording in this browser.';return;}
+   chunks=[];recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+   recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='noir-eye-film.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);stream.getTracks().forEach(t=>t.stop());recording=false;record.textContent='● Render video';record.classList.add('primary');message.textContent='Video rendered. Your noir-eye-film.webm file should be in Downloads.';};
+   recorder.start();recording=true;record.textContent='■ Stop & save video';record.classList.remove('primary');message.textContent='Recording… let the animation run, then tap Stop & save video.';started=performance.now();
+ });
+ start();
+})();
+</script>
+</body>
+</html>
