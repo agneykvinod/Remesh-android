@@ -1,21 +1,23 @@
-# REMESH Android Operator
+# MONO / EYE SCAN
 
-A free native Android starter for voice-led phone actions.
+A monochrome close-up eye animation made with HTML, CSS and JavaScript.
 
-## Current prototype
-- Speech recognition while the app is open and voice mode is active.
-- Spoken responses through Android TextToSpeech.
-- Opens Spotify when installed; otherwise opens its Google Play listing.
-- Opens Google Play, YouTube, Chrome and Android Settings.
-- Finds a contact and opens the system dialler for the user to confirm a call.
+## Required photo
+Upload the eye photograph from this chat to the repository at exactly:
+`assets/eyes.jpg`
 
-## Build
-GitHub Actions builds a debug APK on pushes to main and on manual workflow dispatch.
-Open Actions → Build REMESH APK → select a run → download the REMESH-debug-apk artifact.
+Create the `assets` folder if GitHub does not show it. The page references this exact path.
 
-## Limitations
-This is an initial safe prototype, not unrestricted phone automation:
-- Wake-word detection is active only while the app is open and voice mode is running; it is not an always-on background wake-word service.
-- The Android speech recognition provider may require network access.
-- The app does not silently install apps or place calls.
-- Accessibility-based cross-app automation, music playback control, cloud AI and durable local memory are not included yet.
+## Enable GitHub Pages
+1. Open **Settings → Pages**.
+2. Under **Build and deployment**, select **Deploy from a branch**.
+3. Choose branch **main** and folder **/(root)**, then Save.
+4. Open the Pages URL shown in that section.
+
+## Effects
+- Monochrome photo treatment and slow cinematic zoom
+- Animated code columns and scanning line
+- Minimal biometric HUD, frame corners and signal readout
+- Responsive mobile layout
+
+This is a browser animation, not an MP4. A still photograph cannot produce genuine blinking or eye movement; those require a source video or dedicated image animation.
